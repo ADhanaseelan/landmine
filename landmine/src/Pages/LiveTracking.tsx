@@ -3,7 +3,7 @@ import {
   MdLocationOn, MdMyLocation, MdRefresh,
   MdSignalWifi4Bar, MdWarning, MdSatellite, MdMap, MdGpsFixed, MdGpsOff,
 } from 'react-icons/md';
-import { soldierData } from '../data';
+import { soldiersApi } from '../services/api';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface SoldierLocation {
@@ -17,10 +17,7 @@ interface UserLocation { lat: number; lng: number; accuracy: number; }
 const BASE_LAT = 13.0827;
 const BASE_LNG = 80.2707;
 
-const seedPositions = soldierData.map(() => ({
-  lat: BASE_LAT + (Math.random() - 0.5) * 0.04,
-  lng: BASE_LNG + (Math.random() - 0.5) * 0.04,
-}));
+// Seed positions are generated dynamically once soldiers load
 
 // ─── Leaflet CDN loader ───────────────────────────────────────────────────────
 let leafletReady = !!(window as any).L;
@@ -267,28 +264,48 @@ const LiveTracking: React.FC = () => {
   const [gpsError, setGpsError]         = useState<string | null>(null);
   const mapInstanceRef                  = useRef<any>(null);
   const watchIdRef                      = useRef<number | null>(null);
+  const seedPositionsRef                = useRef<Array<{ lat: number; lng: number }>>([]);
 
-  const build = useCallback((): SoldierLocation[] =>
-    soldierData.map((s, i) => ({
-      id: s.id, name: s.name, rank: s.rank, unit: s.unit,
-      latitude: seedPositions[i].lat, longitude: seedPositions[i].lng,
-      status: s.status, pressure: s.pressure,
-    })), []);
-
-  useEffect(() => { setSoldiers(build()); }, [build]);
-
-  // Soldier animation every 2 s
+  // ── Fetch soldiers from API ───────────────────────────────────────────────
   useEffect(() => {
+    soldiersApi.getAll().then((res) => {
+      const positions = res.data.map(() => ({
+        lat: BASE_LAT + (Math.random() - 0.5) * 0.04,
+        lng: BASE_LNG + (Math.random() - 0.5) * 0.04,
+      }));
+      seedPositionsRef.current = positions;
+      setSoldiers(res.data.map((s, i) => ({
+        id: s.soldierId || s._id,
+        name: s.name,
+        rank: s.rank,
+        unit: s.unit,
+        latitude: positions[i].lat,
+        longitude: positions[i].lng,
+        status: s.status,
+        pressure: s.pressure,
+      })));
+    }).catch(() => {
+      // Backend offline — show empty map
+    });
+  }, []);
+
+  // Soldier animation every 2 s (animates existing soldiers)
+  useEffect(() => {
+    if (soldiers.length === 0) return;
     const iv = setInterval(() => {
-      seedPositions.forEach((p) => {
+      seedPositionsRef.current.forEach((p) => {
         p.lat += (Math.random() - 0.5) * 0.0004;
         p.lng += (Math.random() - 0.5) * 0.0004;
       });
-      setSoldiers(build());
+      setSoldiers(prev => prev.map((s, i) => ({
+        ...s,
+        latitude: seedPositionsRef.current[i]?.lat ?? s.latitude,
+        longitude: seedPositionsRef.current[i]?.lng ?? s.longitude,
+      })));
       setTick((t) => t + 1);
     }, 2000);
     return () => clearInterval(iv);
-  }, [build]);
+  }, [soldiers.length]);
 
   // ── Start GPS watch ───────────────────────────────────────────────────────
   const startGps = useCallback(() => {

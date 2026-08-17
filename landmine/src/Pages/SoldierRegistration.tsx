@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { MdPersonAdd, MdCheckCircle, MdLocationOn } from 'react-icons/md';
+import { useNavigate } from 'react-router-dom';
+import { MdPersonAdd, MdCheckCircle, MdLocationOn, MdDashboard } from 'react-icons/md';
 import LiveTrackingModal from '../components/LiveTrackingModal';
 import { soldiersApi } from '../services/api';
 
@@ -37,6 +38,7 @@ interface FormData {
 }
 
 const SoldierRegistration: React.FC = () => {
+  const navigate = useNavigate();
   const [formData, setFormData] = useState<FormData>({
     name: '',
     id: '',
@@ -66,10 +68,8 @@ const SoldierRegistration: React.FC = () => {
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
+    setFormData(prev => ({ ...prev, [name]: value }));
+    if (errorMessage) setErrorMessage(''); // clear error when user edits
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -83,7 +83,7 @@ const SoldierRegistration: React.FC = () => {
       setTimeout(() => {
         handleReset();
         setSuccessMessage('');
-      }, 3000);
+      }, 5000);
     } catch (err: any) {
       setErrorMessage(err.message || 'Registration failed — please try again.');
     } finally {
@@ -134,15 +134,33 @@ const SoldierRegistration: React.FC = () => {
       </div>
       
       {successMessage && (
-        <div className="mb-6 p-4 bg-green-100 border-l-4 border-green-500 rounded flex items-center gap-3">
-          <MdCheckCircle className="text-green-600 text-2xl" />
-          <span className="text-green-800 font-semibold">{successMessage}</span>
+        <div className="mb-6 p-4 bg-green-100 border-l-4 border-green-500 rounded flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <MdCheckCircle className="text-green-600 text-2xl flex-shrink-0" />
+            <span className="text-green-800 font-semibold">{successMessage}</span>
+          </div>
+          <button
+            onClick={() => navigate('/dashboard')}
+            className="flex-shrink-0 flex items-center gap-1.5 px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-bold rounded transition-colors"
+          >
+            <MdDashboard /> View in Dashboard
+          </button>
         </div>
       )}
 
       {errorMessage && (
-        <div className="mb-6 p-4 bg-red-50 border-l-4 border-red-500 rounded flex items-center gap-3">
-          <span className="text-red-700 font-semibold">⚠️ {errorMessage}</span>
+        <div className="mb-6 p-4 bg-red-50 border-l-4 border-red-500 rounded">
+          <p className="text-red-700 font-semibold mb-1">⚠️ {errorMessage.split('\n')[0]}</p>
+          {errorMessage.includes('\n') && (
+            <ul className="mt-2 space-y-1">
+              {errorMessage.split('\n').slice(1).join('').split(' • ').map((detail, i) => (
+                <li key={i} className="text-red-600 text-sm flex items-start gap-2">
+                  <span className="mt-0.5 flex-shrink-0">•</span>
+                  <span>{detail.trim()}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
       

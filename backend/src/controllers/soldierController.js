@@ -1,7 +1,8 @@
-const Soldier = require('../models/Soldier');
-const Alert = require('../models/Alert');
-const History = require('../models/History');
+const Soldier       = require('../models/Soldier');
+const Alert         = require('../models/Alert');
+const History       = require('../models/History');
 const SensorReading = require('../models/SensorReading');
+const telegram      = require('../services/telegram');
 
 const ALERT_THRESHOLD = parseFloat(process.env.ALERT_THRESHOLD) || 40;
 
@@ -139,17 +140,26 @@ exports.updateSoldierStatus = async (req, res, next) => {
       longitude: parseFloat(longitude) || soldier.location.longitude,
     });
 
-    // Create alert if threshold exceeded
+    // Create alert + Telegram notification if threshold exceeded
     if (newStatus === 'alert') {
       const alert = await Alert.create({
-        title: 'High Pressure Detected',
-        message: `${soldier.name}: Pressure Level ${parsedPressure} kPa - CRITICAL`,
-        type: 'critical',
-        soldierID: soldier.soldierId,
-        soldierName: soldier.name,
+        title:         'High Pressure Detected',
+        message:       `${soldier.name}: Pressure Level ${parsedPressure} kPa - CRITICAL`,
+        type:          'critical',
+        soldierID:     soldier.soldierId,
+        soldierName:   soldier.name,
         pressureLevel: parsedPressure,
       });
       emit(req, 'alert:created', alert);
+
+      // 📨 Send Telegram alert
+      telegram.sendAlert({
+        soldierName:   soldier.name,
+        soldierID:     soldier.soldierId,
+        pressureLevel: parsedPressure,
+        latitude:      parseFloat(latitude) || soldier.location.latitude,
+        longitude:     parseFloat(longitude) || soldier.location.longitude,
+      });
     }
 
     // Log history

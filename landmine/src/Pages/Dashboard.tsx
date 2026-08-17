@@ -4,16 +4,17 @@ import {
   MdDevices, MdLocationOn, MdRadioButtonChecked, MdSignalCellularAlt,
   MdBatteryChargingFull, MdWifi, MdThermostat, MdRefresh
 } from 'react-icons/md';
-import { alertsData } from '../data';
 import LiveTrackingModal from '../components/LiveTrackingModal';
-import { dashboardApi, type DashboardStats } from '../services/api';
+import { dashboardApi, soldiersApi, alertsApi, type DashboardStats, type ApiSoldier, type ApiAlert } from '../services/api';
 
 const Dashboard = () => {
   const [apiStats, setApiStats]         = useState<DashboardStats | null>(null);
   const [apiZones, setApiZones]         = useState<DashboardStats['zones']>([]);
-  const [apiAlerts, setApiAlerts]       = useState<any[]>([]);
+  const [apiSoldiers, setApiSoldiers]   = useState<ApiSoldier[]>([]);
+  const [apiAlerts, setApiAlerts]       = useState<ApiAlert[]>([]);
   const [refreshTime, setRefreshTime]   = useState(new Date().toLocaleTimeString());
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [backendError, setBackendError] = useState<string | null>(null);
   const [isLiveTrackingOpen, setIsLiveTrackingOpen] = useState(false);
 
   // Fallback stats from static data while API loads
@@ -25,20 +26,32 @@ const Dashboard = () => {
   const fetchDashboard = async () => {
     try {
       setIsRefreshing(true);
-      const [statsRes] = await Promise.all([
+      setBackendError(null);
+      const [statsRes, soldiersRes, alertsRes] = await Promise.all([
         dashboardApi.getStats(),
+        soldiersApi.getAll(),
+        alertsApi.getAll({ type: 'critical', limit: 3 } as any),
       ]);
       setApiStats(statsRes.data);
       setApiZones(statsRes.data.zones);
+      setApiSoldiers(soldiersRes.data);
+      setApiAlerts(alertsRes.data);
       setRefreshTime(new Date().toLocaleTimeString());
-    } catch (err) {
-      // silently fall back to static data
+    } catch (err: any) {
+      setBackendError(err.message || 'Failed to connect to backend');
     } finally {
       setIsRefreshing(false);
     }
   };
 
-  useEffect(() => { fetchDashboard(); }, []);
+  useEffect(() => {
+    fetchDashboard();
+
+    // Re-fetch whenever the user navigates back to this page
+    const onVisible = () => { if (document.visibilityState === 'visible') fetchDashboard(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
 
   // Pressure trend data (mock)
   const pressureTrend = [12.3, 13.5, 12.8, 14.2, 13.9, 15.7, 14.4, 12.3];
@@ -88,6 +101,26 @@ const Dashboard = () => {
             <p className="text-blue-600 font-mono font-bold text-lg">{refreshTime}</p>
           </div>
         </div>
+
+        {/* Backend connection error banner */}
+        {backendError && (
+          <div className="mb-6 p-4 bg-amber-50 border border-amber-300 rounded-lg flex items-start gap-3">
+            <span className="text-amber-500 text-xl flex-shrink-0">⚠️</span>
+            <div className="flex-1">
+              <p className="font-bold text-amber-800 text-sm">Backend not connected — showing static data</p>
+              <p className="text-amber-700 text-xs mt-1">{backendError}</p>
+              <p className="text-amber-600 text-xs mt-1">
+                Fix: Open <code className="bg-amber-100 px-1 rounded">backend/.env</code> → set your real <strong>MONGODB_URI</strong> → run <code className="bg-amber-100 px-1 rounded">npm run dev</code> in the backend folder.
+              </p>
+            </div>
+            <button
+              onClick={handleRefresh}
+              className="flex-shrink-0 text-xs bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded font-semibold transition-colors"
+            >
+              Retry
+            </button>
+          </div>
+        )}
 
         {/* Top KPI Cards */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
@@ -202,17 +235,19 @@ const Dashboard = () => {
             </div>
             
             <div className="space-y-3">
-              {soldierData.slice(0, 4).map((soldier) => (
-                <div key={soldier.id} className="flex items-center justify-between bg-gray-50 rounded p-3 border-l-2 border-blue-500 hover:bg-gray-100 transition-all">
+              {apiSoldiers.length === 0 ? (
+                <p className="text-gray-400 text-sm text-center py-4">No soldiers in database</p>
+              ) : apiSoldiers.slice(0, 4).map((soldier) => (
+                <div key={soldier._id} className="flex items-center justify-between bg-gray-50 rounded p-3 border-l-2 border-blue-500 hover:bg-gray-100 transition-all">
                   <div className="flex items-center gap-3 flex-1 min-w-0">
-                    <div className={`w-3 h-3 rounded-full flex-shrink-0 ${soldier.status === 'Safe' ? 'bg-green-600' : 'bg-red-600'}`} />
+                    <div className={`w-3 h-3 rounded-full flex-shrink-0 ${soldier.status === 'safe' ? 'bg-green-600' : 'bg-red-600'}`} />
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-gray-800">{soldier.name}</p>
-                      <p className="text-xs text-gray-600">{soldier.pressureLevel}</p>
+                      <p className="text-xs text-gray-600">{soldier.pressure} kPa · {soldier.unit}</p>
                     </div>
                   </div>
-                  <span className={`text-xs font-mono font-bold ml-2 ${soldier.status === 'Safe' ? 'text-green-600' : 'text-red-600'}`}>
-                    {soldier.status === 'Safe' ? '●' : '◆'}
+                  <span className={`text-xs font-mono font-bold ml-2 ${soldier.status === 'safe' ? 'text-green-600' : 'text-red-600'}`}>
+                    {soldier.status === 'safe' ? '●' : '◆'}
                   </span>
                 </div>
               ))}
@@ -250,11 +285,13 @@ const Dashboard = () => {
             </h2>
             
             <div className="space-y-3">
-              {alertsData.map((alert, idx) => (
-                <div key={idx} className="bg-red-50 rounded p-3 border border-red-200 hover:bg-red-100 transition-all">
+              {apiAlerts.length === 0 ? (
+                <p className="text-gray-400 text-sm text-center py-4">✅ No critical alerts</p>
+              ) : apiAlerts.map((alert) => (
+                <div key={alert._id} className="bg-red-50 rounded p-3 border border-red-200 hover:bg-red-100 transition-all">
                   <p className="text-sm font-bold text-red-700">{alert.soldierName}</p>
                   <p className="text-xs text-red-600 mt-1">{alert.message}</p>
-                  <p className="text-xs text-red-500 mt-2 font-mono">{alert.timestamp}</p>
+                  <p className="text-xs text-red-500 mt-2 font-mono">{new Date(alert.createdAt).toLocaleTimeString()}</p>
                 </div>
               ))}
             </div>

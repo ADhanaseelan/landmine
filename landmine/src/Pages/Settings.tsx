@@ -76,8 +76,15 @@ const Settings: React.FC = () => {
       <p className="text-gray-600 m-0 mb-8">Configure system settings</p>
 
       {error && (
-        <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 rounded-lg text-sm flex items-center gap-2">
-          ⚠️ {error}
+        <div className="mb-4 p-4 bg-amber-50 border border-amber-300 rounded-lg text-sm flex items-start gap-3">
+          <span className="text-amber-500 text-xl flex-shrink-0">⚠️</span>
+          <div className="flex-1">
+            <p className="font-bold text-amber-800">Backend not connected — settings cannot load</p>
+            <p className="text-amber-700 text-xs mt-1">{error}</p>
+            <p className="text-amber-600 text-xs mt-1">
+              Fix: Set your real <strong>MONGODB_URI</strong> in <code className="bg-amber-100 px-1 rounded">backend/.env</code> then run <code className="bg-amber-100 px-1 rounded">npm run dev</code>.
+            </p>
+          </div>
         </div>
       )}
       {saveMsg && (

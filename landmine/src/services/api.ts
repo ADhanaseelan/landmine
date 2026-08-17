@@ -3,20 +3,31 @@
  * Base URL is read from VITE_API_URL in .env.local
  */
 
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+// In Electron, the backend always runs embedded on localhost:5000
+const BASE_URL = 'http://127.0.0.1:5000';
 
 // ─── Generic fetch wrapper ─────────────────────────────────────────────────────
 async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const url = `${BASE_URL}${endpoint}`;
-  const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...options.headers },
-    ...options,
-  });
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      headers: { 'Content-Type': 'application/json', ...options.headers },
+      ...options,
+    });
+  } catch {
+    // Network failure — backend is not reachable
+    throw new Error('Cannot reach the backend server. Make sure it is running on ' + BASE_URL);
+  }
 
   const data = await res.json();
 
   if (!res.ok) {
-    const msg = data?.error || `API Error: ${res.status} ${res.statusText}`;
+    // Include validation details (array of field errors) in the message
+    const details = Array.isArray(data?.details) ? data.details.join(' • ') : '';
+    const msg = (data?.error || `API Error: ${res.status} ${res.statusText}`) +
+      (details ? `\n${details}` : '');
     throw new Error(msg);
   }
 
